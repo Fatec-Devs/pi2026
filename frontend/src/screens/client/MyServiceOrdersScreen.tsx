@@ -7,6 +7,7 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
+  Modal,
 } from 'react-native';
 import { useAuth } from '../../contexts/AuthContext';
 import { ServiceOrderCard } from '../../components/cards/ServiceOrderCard';
@@ -15,6 +16,7 @@ import { EmptyState } from '../../components/common/EmptyState';
 import { serviceOrderService } from '../../services/serviceOrder.service';
 import clientService from '../../services/clientService';
 import { ServiceOrder } from '../../types/domain';
+import { TopSafeArea } from '../../components/common/TopSafeArea';
 
 const STATUS_OPTIONS = ['ALL', 'ORCAMENTO', 'APROVADO', 'EM_EXECUCAO', 'CONCLUIDO'] as const;
 
@@ -26,6 +28,7 @@ export function MyServiceOrdersScreen() {
   const [error, setError] = useState('');
   const [selectedStatus, setSelectedStatus] = useState<(typeof STATUS_OPTIONS)[number]>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedOrder, setSelectedOrder] = useState<ServiceOrder | null>(null);
 
   // Carrega ordens ao montar
   useEffect(() => {
@@ -66,8 +69,7 @@ export function MyServiceOrdersScreen() {
   }, [user]);
 
   const handleCardPress = (serviceOrder: ServiceOrder) => {
-    // TODO: Navegar para tela de detalhes da OS
-    console.log('Navegar para detalhes da OS:', serviceOrder._id);
+    setSelectedOrder(serviceOrder);
   };
 
   const getClientCpf = (serviceOrder: ServiceOrder) => {
@@ -189,6 +191,72 @@ export function MyServiceOrdersScreen() {
           />
         }
       />
+      <Modal
+        visible={selectedOrder !== null}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setSelectedOrder(null)}
+      >
+        <TopSafeArea modal>
+        {selectedOrder && (
+          <View className="flex-1 bg-white">
+            <View className="flex-row items-center px-4 py-4 border-b border-gray-200">
+              <TouchableOpacity onPress={() => setSelectedOrder(null)} className="mr-3">
+                <Text className="text-blue-600 font-medium">← Voltar</Text>
+              </TouchableOpacity>
+              <View className="flex-1">
+                <Text className="text-lg font-bold text-gray-900">
+                  OS {selectedOrder.sequence ? String(selectedOrder.sequence).padStart(3, '0') : selectedOrder._id.slice(-8)}
+                </Text>
+                <Text className="text-sm text-gray-500">{selectedOrder.status}</Text>
+              </View>
+            </View>
+            <ScrollView className="flex-1 p-4">
+              <Text className="text-sm font-semibold text-gray-700 mb-2">Andamento</Text>
+              {(['ORCAMENTO', 'APROVADO', 'EM_EXECUCAO', 'CONCLUIDO'] as const).map((status, index, statuses) => {
+                const currentIndex = statuses.indexOf(selectedOrder.status);
+                const reached = index <= currentIndex;
+                return (
+                  <View key={status} className="flex-row">
+                    <View className="items-center w-6">
+                      <View className={`w-3 h-3 rounded-full mt-1 ${reached ? 'bg-green-600' : 'bg-gray-300'}`} />
+                      {index < statuses.length - 1 && (
+                        <View className={`w-0.5 flex-1 ${index < currentIndex ? 'bg-green-600' : 'bg-gray-300'}`} />
+                      )}
+                    </View>
+                    <Text className={`pb-5 text-sm ${reached ? 'text-gray-900 font-medium' : 'text-gray-400'}`}>
+                      {status}
+                    </Text>
+                  </View>
+                );
+              })}
+
+              <Text className="text-sm font-semibold text-gray-700 mb-2">Serviços</Text>
+              {selectedOrder.services.map((service, index) => (
+                <View key={`${service.description}-${index}`} className="bg-gray-50 border border-gray-200 rounded-lg p-3 mb-2">
+                  <Text className="text-gray-900 font-medium">{service.description}</Text>
+                  <Text className="text-gray-600 text-sm mt-1">
+                    {service.estimatedHours}h estimadas · R$ {Number(service.price || 0).toFixed(2)}
+                  </Text>
+                  {service.scheduledDate && (
+                    <Text className="text-gray-600 text-sm mt-1">
+                      Agendado: {new Date(service.scheduledDate).toLocaleString('pt-BR')}
+                    </Text>
+                  )}
+                </View>
+              ))}
+
+              <Text className="text-sm font-semibold text-gray-700 mt-3 mb-2">Custos</Text>
+              <View className="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                <Text className="text-gray-700">Mão de obra: R$ {Number(selectedOrder.laborCost || 0).toFixed(2)}</Text>
+                <Text className="text-gray-700 mt-1">Peças: R$ {Number(selectedOrder.partsCost || 0).toFixed(2)}</Text>
+                <Text className="text-gray-900 font-bold mt-2">Total: R$ {Number(selectedOrder.totalCost || 0).toFixed(2)}</Text>
+              </View>
+            </ScrollView>
+          </View>
+        )}
+        </TopSafeArea>
+      </Modal>
     </View>
   );
 }

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useRouter } from 'expo-router';
 import {
   View,
   ScrollView,
@@ -20,6 +21,7 @@ import { ServiceItemInput as ServiceItemType, Machine, Client } from '../../type
 
 export function RequestServiceScreen() {
   const { user } = useAuth();
+  const router = useRouter();
   const [clientId, setClientId] = useState('');
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
   const [machineId, setMachineId] = useState('');
@@ -165,7 +167,11 @@ export function RequestServiceScreen() {
               setSelectedMachine(null);
               setServices([{ description: '', estimatedHours: 0, price: 0 }]);
               setNotes('');
-              // TODO: Navigate to "Minhas OS" screen
+              if (user?.role === 'ADMIN') {
+                router.replace('/admin/service-orders');
+              } else {
+                router.replace('/(app)/(tabs)/my-orders');
+              }
             },
           },
         ]

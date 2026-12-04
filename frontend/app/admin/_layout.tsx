@@ -1,7 +1,9 @@
 import { Stack } from 'expo-router';
+import { TopSafeArea } from '../../src/components/common/TopSafeArea';
 
 export default function AdminLayout() {
   return (
+    <TopSafeArea>
     <Stack>
       <Stack.Screen
         name="index"
@@ -45,6 +47,14 @@ export default function AdminLayout() {
           headerShown: false,
         }}
       />
+      <Stack.Screen
+        name="inventory"
+        options={{
+          title: 'Estoque',
+          headerShown: false,
+        }}
+      />
     </Stack>
+    </TopSafeArea>
   );
 }
