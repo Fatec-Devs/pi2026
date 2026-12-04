@@ -5,6 +5,8 @@ import { ClientRepository } from '../repositories/ClientRepository';
 import { AppError } from '../config/AppError';
 import { env } from '../config/env';
 import { IUser } from '../database/models/User.model';
+import { grantServiceConsent } from './PrivacyService';
+import { writeAuditLog } from './AuditLogService';
 
 export class AuthService {
   private userRepository: UserRepository;
@@ -18,16 +20,26 @@ export class AuthService {
   /**
    * Realiza login do usuário
    */
-  async login(email: string, password: string) {
+  async login(email: string, password: string, ipAddress?: string) {
     // Busca usuário por email
     const user = await this.userRepository.findByEmail(email);
 
     if (!user) {
+      await writeAuditLog({
+        action: 'auth.login.failed',
+        resourceType: 'Authentication',
+        ipAddress,
+      });
       throw new AppError('Email ou senha inválidos', 'INVALID_CREDENTIALS', 401);
     }
 
     // Verifica se usuário está ativo
     if (!user.active) {
+      await writeAuditLog({
+        action: 'auth.login.failed',
+        resourceType: 'Authentication',
+        ipAddress,
+      });
       throw new AppError('Usuário inativo', 'USER_INACTIVE', 403);
     }
 
@@ -35,6 +47,11 @@ export class AuthService {
     const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
 
     if (!isPasswordValid) {
+      await writeAuditLog({
+        action: 'auth.login.failed',
+        resourceType: 'Authentication',
+        ipAddress,
+      });
       throw new AppError('Email ou senha inválidos', 'INVALID_CREDENTIALS', 401);
     }
 
@@ -52,6 +69,14 @@ export class AuthService {
 
     // Retorna dados sem senha
     const userResponse = this.sanitizeUser(user);
+    await writeAuditLog({
+      actorUserId: user._id.toString(),
+      actorRole: user.role,
+      action: 'auth.login.succeeded',
+      resourceType: 'Authentication',
+      resourceId: user._id.toString(),
+      ipAddress,
+    });
 
     return {
       accessToken: token,
@@ -69,7 +94,12 @@ export class AuthService {
     phone?: string;
     document?: string;
     address?: string;
+    consentAccepted: boolean;
   }) {
+    if (data.consentAccepted !== true) {
+      throw new AppError('É necessário aceitar a política de privacidade', 'CONSENT_REQUIRED', 400);
+    }
+
     // Verifica se email já existe
     const existingUser = await this.userRepository.findByEmail(data.email);
 
@@ -98,6 +128,14 @@ export class AuthService {
       userId: user._id,
       document: data.document,
       address: data.address,
+    });
+    await grantServiceConsent(user._id.toString());
+    await writeAuditLog({
+      actorUserId: user._id.toString(),
+      actorRole: user.role,
+      action: 'auth.register-client',
+      resourceType: 'User',
+      resourceId: user._id.toString(),
     });
 
     // Gera token JWT

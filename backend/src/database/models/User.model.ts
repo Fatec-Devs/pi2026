@@ -1,5 +1,6 @@
 import { Schema, model, Document } from 'mongoose';
 import { UserRole } from '../../types';
+import { decryptSensitiveField, encryptSensitiveField } from '../../utils/fieldEncryption';
 
 export interface UserDocument extends Document {
   name: string;
@@ -23,12 +24,14 @@ const userSchema = new Schema<UserDocument>(
       enum: ['ADMIN', 'CLIENT'],
       default: 'CLIENT',
     },
-    phone: { type: String, trim: true },
+    phone: { type: String, trim: true, set: encryptSensitiveField, get: decryptSensitiveField },
     active: { type: Boolean, default: true },
   },
   {
     timestamps: true,
     versionKey: false,
+    toJSON: { getters: true },
+    toObject: { getters: true },
   },
 );
 

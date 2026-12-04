@@ -1,5 +1,6 @@
 import { Schema, model, Document, Types } from 'mongoose';
 import { ServiceOrderStatus } from '../../types';
+import { decryptSensitiveField, encryptSensitiveField } from '../../utils/fieldEncryption';
 
 export interface ServiceOrderServiceItem {
   description: string;
@@ -39,14 +40,26 @@ export interface IServiceOrder extends Document {
 
 const serviceOrderServiceItemSchema = new Schema<ServiceOrderServiceItem>(
   {
-    description: { type: String, required: true, trim: true },
+    description: {
+      type: String,
+      required: true,
+      trim: true,
+      set: encryptSensitiveField,
+      get: decryptSensitiveField,
+    },
     estimatedHours: { type: Number, required: true, min: 0 },
     price: { type: Number, required: true, min: 0 },
     possibleDates: { type: [Schema.Types.Mixed], default: [] },
     scheduledDate: { type: Schema.Types.Mixed, default: null },
     timeSpentHours: { type: Number, default: 0, min: 0 },
     timeSpentDate: { type: Schema.Types.Mixed, default: null },
-    timeNotes: { type: String, trim: true, default: '' },
+    timeNotes: {
+      type: String,
+      trim: true,
+      default: '',
+      set: encryptSensitiveField,
+      get: decryptSensitiveField,
+    },
   },
   { _id: false },
 );
@@ -80,7 +93,7 @@ const serviceOrderSchema = new Schema<IServiceOrder>(
     laborCost: { type: Number, default: 0, min: 0 },
     partsCost: { type: Number, default: 0, min: 0 },
     totalCost: { type: Number, default: 0, min: 0 },
-    notes: { type: String, trim: true },
+    notes: { type: String, trim: true, set: encryptSensitiveField, get: decryptSensitiveField },
     approvedAt: { type: Date },
     startedAt: { type: Date },
     finishedAt: { type: Date },
@@ -93,6 +106,8 @@ const serviceOrderSchema = new Schema<IServiceOrder>(
   {
     timestamps: true,
     versionKey: false,
+    toJSON: { getters: true },
+    toObject: { getters: true },
   },
 );
 

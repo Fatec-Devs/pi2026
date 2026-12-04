@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { ClientService } from '../services/ClientService';
+import { auditRequest } from '../services/AuditLogService';
 
 export class ClientController {
   private clientService: ClientService;
@@ -26,6 +27,7 @@ export class ClientController {
       });
     }
 
+    await auditRequest(req, 'client.read.self', 'Client', client.id);
     return res.status(200).json(client);
   };
 
@@ -38,6 +40,7 @@ export class ClientController {
 
     const clients = await this.clientService.list(userRole!);
 
+    await auditRequest(req, 'client.read.list', 'Client');
     return res.status(200).json({
       clients,
       total: clients.length,
@@ -53,6 +56,7 @@ export class ClientController {
 
     const client = await this.clientService.getById(id, userRole!);
 
+    await auditRequest(req, 'client.read', 'Client', id);
     return res.status(200).json(client);
   };
 
@@ -75,6 +79,7 @@ export class ClientController {
       userRole!
     );
 
+    await auditRequest(req, 'client.create', 'Client', client._id.toString());
     return res.status(201).json(client);
   };
 
@@ -98,6 +103,7 @@ export class ClientController {
       userRole!
     );
 
+    await auditRequest(req, 'client.update', 'Client', id);
     return res.status(200).json(client);
   };
 
@@ -110,6 +116,7 @@ export class ClientController {
 
     await this.clientService.delete(id, userRole!);
 
+    await auditRequest(req, 'client.delete', 'Client', id);
     return res.status(200).json({
       message: 'Cliente removido com sucesso',
     });
