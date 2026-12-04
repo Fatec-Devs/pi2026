@@ -4,6 +4,7 @@ import { MachineRepository } from '../repositories/MachineRepository';
 import { AppError } from '../config/AppError';
 import { IServiceOrder } from '../database/models/ServiceOrder.model';
 import { FinancialEntryModel } from '../database/models/financialEntry.model';
+import { InventoryItemModel } from '../database/models/inventoryItem.model';
 
 export class ServiceOrderService {
   private serviceOrderRepository: ServiceOrderRepository;
@@ -321,7 +322,78 @@ export class ServiceOrderService {
       }
     });
 
-    return await this.serviceOrderRepository.addMaterials(id, materials);
+    const deducted: Array<{ inventoryItemId: string; quantity: number }> = [];
+
+    try {
+      for (const material of materials) {
+        const inventoryItem = await InventoryItemModel.findById(material.inventoryItemId);
+        if (!inventoryItem) {
+          throw new AppError('Item de estoque não encontrado', 'INVENTORY_NOT_FOUND', 404);
+        }
+        if (!inventoryItem.active) {
+          throw new AppError('Item de estoque inativo', 'INVENTORY_INACTIVE', 400);
+        }
+        if (inventoryItem.quantity < material.quantity) {
+          throw new AppError(
+            `Estoque insuficiente para ${inventoryItem.name}`,
+            'INSUFFICIENT_STOCK',
+            400
+          );
+        }
+      }
+
+      for (const material of materials) {
+        const inventoryItem = await InventoryItemModel.findById(material.inventoryItemId);
+        if (!inventoryItem) {
+          throw new AppError('Item de estoque não encontrado', 'INVENTORY_NOT_FOUND', 404);
+        }
+
+        inventoryItem.quantity -= material.quantity;
+        await inventoryItem.save();
+        deducted.push({
+          inventoryItemId: inventoryItem._id.toString(),
+          quantity: material.quantity,
+        });
+      }
+
+      const normalizedMaterials = [];
+      for (const material of materials) {
+        const inventoryItem = await InventoryItemModel.findById(material.inventoryItemId);
+        if (!inventoryItem) {
+          throw new AppError('Item de estoque não encontrado', 'INVENTORY_NOT_FOUND', 404);
+        }
+        normalizedMaterials.push({
+          inventoryItemId: material.inventoryItemId,
+          quantity: material.quantity,
+          unitCost: inventoryItem.unitCost,
+        });
+      }
+
+      const partsCost = [...serviceOrder.materials, ...normalizedMaterials].reduce(
+        (total, material) => total + material.quantity * material.unitCost,
+        0
+      );
+      const updatedServiceOrder = await this.serviceOrderRepository.addMaterials(
+        id,
+        normalizedMaterials,
+        'APPLIED',
+        partsCost,
+        (serviceOrder.laborCost || 0) + partsCost
+      );
+
+      if (updatedServiceOrder) {
+        await this.syncFinanceEntry(updatedServiceOrder);
+      }
+      return updatedServiceOrder;
+    } catch (error) {
+      for (const deduction of deducted) {
+        await InventoryItemModel.findByIdAndUpdate(deduction.inventoryItemId, {
+          $inc: { quantity: deduction.quantity },
+        });
+      }
+      await this.serviceOrderRepository.update(id, { stockAdjustmentStatus: 'FAILED' });
+      throw error;
+    }
   }
 
   /**

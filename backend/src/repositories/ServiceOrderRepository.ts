@@ -124,11 +124,21 @@ export class ServiceOrderRepository {
       inventoryItemId: string;
       quantity: number;
       unitCost: number;
-    }>
+    }>,
+    stockAdjustmentStatus: 'PENDING' | 'APPLIED' | 'FAILED' = 'PENDING',
+    partsCost?: number,
+    totalCost?: number
   ): Promise<IServiceOrder | null> {
+    const update: Record<string, unknown> = {
+      $push: { materials: { $each: materials } },
+      stockAdjustmentStatus,
+    };
+    if (partsCost !== undefined) update.partsCost = partsCost;
+    if (totalCost !== undefined) update.totalCost = totalCost;
+
     return await ServiceOrder.findByIdAndUpdate(
       id,
-      { $push: { materials: { $each: materials } } },
+      update,
       { new: true, runValidators: true }
     )
       .populate('clientId')

@@ -2,16 +2,49 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
-const DEFAULT_API_URL =
-  Platform.OS === 'android'
+function getExpoHostUrl(): string | undefined {
+  const hostUri = Constants.expoConfig?.hostUri?.trim();
+  if (!hostUri) return undefined;
+
+  const host = hostUri.split(':')[0];
+  if (!host) return undefined;
+
+  return `http://${host}:3333/api`;
+}
+
+function getApiBaseUrl(): string {
+  const expoHostUrl = getExpoHostUrl();
+  const configuredApiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
+
+  if (
+    configuredApiUrl &&
+    configuredApiUrl.startsWith('http') &&
+    !configuredApiUrl.includes('{ip}') &&
+    !configuredApiUrl.includes('{port}')
+  ) {
+    return configuredApiUrl;
+  }
+
+  if (expoHostUrl) {
+    return expoHostUrl;
+  }
+
+  // Fallback manual somente para builds e ambientes sem hostUri do Expo.
+  if (
+    configuredApiUrl &&
+    configuredApiUrl !== '/api' &&
+    !configuredApiUrl.includes('{ip}') &&
+    !configuredApiUrl.includes('{port}')
+  ) {
+    return configuredApiUrl;
+  }
+
+  return Platform.OS === 'android'
     ? 'http://10.0.2.2:3333/api'
     : 'http://localhost:3333/api';
+}
 
-const configuredApiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
-const expoHost = Constants.expoConfig?.hostUri
-  ? `http://${Constants.expoConfig.hostUri.split(':')[0]}:3333/api`
-  : undefined;
-const API_BASE_URL = (configuredApiUrl || expoHost || DEFAULT_API_URL).trim();
+const API_BASE_URL = getApiBaseUrl();
 const TOKEN_KEY = '@pi2026:token';
 
 // API Client class para gerenciar requisições
@@ -47,7 +80,7 @@ class ApiClient {
     options: RequestInit = {}
   ): Promise<T> {
     const token = await this.getToken();
-    
+
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       ...(options.headers as Record<string, string> | undefined),
@@ -63,33 +96,47 @@ class ApiClient {
       headers,
     };
 
+    let response: Response;
     try {
-      const response = await fetch(`${this.baseUrl}${endpoint}`, config);
-
-      // Trata erros HTTP
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw {
-          status: response.status,
-          message: errorData.message || 'Erro na requisição',
-          code: errorData.code || 'UNKNOWN_ERROR',
-        };
-      }
-
-      // Retorna resposta JSON
-      return await response.json();
+      response = await fetch(`${this.baseUrl}${endpoint}`, config);
     } catch (error: unknown) {
-      if (error && typeof error === 'object' && 'status' in error) {
-        throw error as ApiError;
-      }
-
-      const message =
-        error instanceof TypeError
-          ? 'Não foi possível conectar ao servidor. Verifique se o backend está rodando e se o IP em .env está correto.'
-          : 'Erro de conexão';
-
-      throw { status: 500, message, code: 'NETWORK_ERROR' } satisfies ApiError;
+      console.error('Falha ao conectar à API:', error);
+      throw {
+        message: `Não foi possível conectar à API em ${this.baseUrl}. Verifique a rede e o endereço do backend.`,
+        code: 'NETWORK_ERROR',
+      } satisfies ApiError;
     }
+
+    if (response.status === 204) {
+      return undefined as T;
+    }
+
+    let data: unknown;
+    try {
+      data = await response.json();
+    } catch (error: unknown) {
+      console.error(`Resposta inválida da API (HTTP ${response.status}):`, error);
+      throw {
+        status: response.status,
+        message: `A API retornou uma resposta inválida (HTTP ${response.status}).`,
+        code: 'INVALID_RESPONSE',
+      } satisfies ApiError;
+    }
+
+    if (!response.ok) {
+      const errorData = data && typeof data === 'object' ? data : {};
+      throw {
+        status: response.status,
+        message: 'message' in errorData && typeof errorData.message === 'string'
+          ? errorData.message
+          : `Erro na requisição (HTTP ${response.status}).`,
+        code: 'code' in errorData && typeof errorData.code === 'string'
+          ? errorData.code
+          : 'UNKNOWN_ERROR',
+      } satisfies ApiError;
+    }
+
+    return data as T;
   }
 
   // Métodos HTTP convenientes
@@ -128,7 +175,7 @@ export const api = new ApiClient(API_BASE_URL);
 
 // Tipo para erros da API
 export interface ApiError {
-  status: number;
+  status?: number;
   message: string;
   code: string;
 }

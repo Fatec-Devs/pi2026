@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { useRouter } from 'expo-router';
 import {
   View,
   Text,
@@ -12,6 +13,9 @@ import {
   Platform,
 } from 'react-native';
 import { serviceOrderService } from '../../services/serviceOrder.service';
+import { inventoryService } from '../../services/inventory.service';
+import { InventoryItem } from '../../types/domain';
+import { TopSafeArea } from '../../components/common/TopSafeArea';
 
 type ServiceOrderStatus = 'ORCAMENTO' | 'APROVADO' | 'EM_EXECUCAO' | 'CONCLUIDO';
 
@@ -116,6 +120,7 @@ function toUiOrder(order: any): ServiceOrder {
 }
 
 export default function ServiceOrdersScreen() {
+  const router = useRouter();
   const [orders, setOrders] = useState<ServiceOrder[]>([]);
   const [filterStatus, setFilterStatus] = useState<ServiceOrderStatus | 'all'>('all');
   const [search, setSearch] = useState<string>('');
@@ -124,12 +129,29 @@ export default function ServiceOrdersScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [materialModalVisible, setMaterialModalVisible] = useState(false);
+  const [selectedInventoryId, setSelectedInventoryId] = useState('');
+  const [materialQuantity, setMaterialQuantity] = useState('1');
+  const [costModalVisible, setCostModalVisible] = useState(false);
+  const [laborCostInput, setLaborCostInput] = useState('');
+  const [partsCostInput, setPartsCostInput] = useState('');
+  const [totalCostInput, setTotalCostInput] = useState('');
 
   const selectedOrder = orders.find((o) => o.id === selectedId) ?? null;
 
   useEffect(() => {
     loadOrders();
+    loadInventory();
   }, []);
+
+  async function loadInventory() {
+    try {
+      setInventory(await inventoryService.list());
+    } catch (error) {
+      console.warn('Erro ao carregar estoque', error);
+    }
+  }
 
   async function loadOrders() {
     try {
@@ -173,6 +195,68 @@ export default function ServiceOrdersScreen() {
     setOrders((prev) => prev.map((o) => (o.id === id ? mapped : o)));
   }
 
+  async function addMaterial() {
+    if (!selectedOrder || !selectedInventoryId) {
+      Alert.alert('Atenção', 'Selecione um item de estoque.');
+      return;
+    }
+    const quantity = Number(materialQuantity);
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      Alert.alert('Atenção', 'Informe uma quantidade válida.');
+      return;
+    }
+    const item = inventory.find((entry) => entry.id === selectedInventoryId);
+    if (!item) return;
+    try {
+      const updated = await serviceOrderService.addMaterials(selectedOrder.rawId, [{
+        inventoryItemId: item.id,
+        quantity,
+        unitCost: item.unitCost,
+      }]);
+      const mapped = toUiOrder(updated as any);
+      setOrders((prev) => prev.map((order) => (order.id === mapped.id ? mapped : order)));
+      setMaterialModalVisible(false);
+      setSelectedInventoryId('');
+      setMaterialQuantity('1');
+      await loadInventory();
+      Alert.alert('Sucesso', 'Material anexado à ordem de serviço.');
+    } catch (error) {
+      Alert.alert('Erro', error instanceof Error ? error.message : 'Erro ao adicionar material');
+    }
+  }
+
+  function openCostModal() {
+    if (!selectedOrder) return;
+    setLaborCostInput(String(selectedOrder.laborCost || 0));
+    setPartsCostInput(String(selectedOrder.partsCost || 0));
+    setTotalCostInput(String(selectedOrder.totalCost || 0));
+    setCostModalVisible(true);
+  }
+
+  async function saveCosts() {
+    if (!selectedOrder) return;
+    const laborCost = Number(laborCostInput);
+    const partsCost = Number(partsCostInput);
+    const totalCost = Number(totalCostInput);
+    if ([laborCost, partsCost, totalCost].some((value) => !Number.isFinite(value) || value < 0)) {
+      Alert.alert('Atenção', 'Custos devem ser números não negativos.');
+      return;
+    }
+    try {
+      const updated = await serviceOrderService.updateCosts(selectedOrder.rawId, {
+        laborCost,
+        partsCost,
+        totalCost,
+      });
+      const mapped = toUiOrder(updated as any);
+      setOrders((prev) => prev.map((order) => (order.id === mapped.id ? mapped : order)));
+      setCostModalVisible(false);
+      Alert.alert('Sucesso', 'Custos atualizados.');
+    } catch (error) {
+      Alert.alert('Erro', error instanceof Error ? error.message : 'Erro ao atualizar custos');
+    }
+  }
+
   function handleAdvance(id: string): void {
     const o = orders.find((x) => x.id === id);
     if (o === undefined) return;
@@ -195,7 +279,7 @@ export default function ServiceOrdersScreen() {
           <Text style={s.topbarTitle}>Ordens de serviço</Text>
           <Text style={s.topbarSub}>{orders.length} ordens carregadas</Text>
         </View>
-        <TouchableOpacity style={s.btnNew} onPress={() => Alert.alert('Nova OS', 'Abrir formulário.')} activeOpacity={0.7}>
+        <TouchableOpacity style={s.btnNew} onPress={() => router.push('/admin/service-orders/create')} activeOpacity={0.7}>
           <Text style={s.btnNewText}>+ Nova OS</Text>
         </TouchableOpacity>
       </View>
@@ -273,13 +357,79 @@ export default function ServiceOrdersScreen() {
         presentationStyle={Platform.OS === 'ios' ? 'pageSheet' : 'fullScreen'}
         onRequestClose={() => setDetailVisible(false)}
       >
+        <TopSafeArea modal>
         {selectedOrder !== null && (
           <OrderDetail
             order={selectedOrder}
             onClose={() => setDetailVisible(false)}
             onAdvance={() => handleAdvance(selectedOrder.id)}
+            onAddMaterial={() => setMaterialModalVisible(true)}
+            onEditCosts={openCostModal}
           />
         )}
+        </TopSafeArea>
+      </Modal>
+
+      <Modal
+        visible={materialModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMaterialModalVisible(false)}
+      >
+        <View style={s.modalOverlay}>
+          <View style={s.formModal}>
+            <Text style={s.modalTitle}>Adicionar material</Text>
+            <ScrollView style={{ maxHeight: 260 }}>
+              {inventory.map((item) => (
+                <TouchableOpacity
+                  key={item.id}
+                  style={[s.inventoryChoice, selectedInventoryId === item.id && s.inventoryChoiceActive]}
+                  onPress={() => setSelectedInventoryId(item.id)}
+                >
+                  <Text style={s.inventoryName}>{item.name}</Text>
+                  <Text style={s.inventoryMeta}>{item.quantity} {item.unit} · R$ {Number(item.unitCost).toFixed(2)}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+            <Text style={s.modalLabel}>Quantidade</Text>
+            <TextInput style={s.modalInput} value={materialQuantity} onChangeText={setMaterialQuantity} keyboardType="decimal-pad" />
+            <TouchableOpacity style={s.modalSave} onPress={addMaterial}>
+              <Text style={s.modalSaveText}>Adicionar</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={s.modalCancel} onPress={() => setMaterialModalVisible(false)}>
+              <Text style={s.modalCancelText}>Cancelar</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={costModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCostModalVisible(false)}
+      >
+        <View style={s.modalOverlay}>
+          <View style={s.formModal}>
+            <Text style={s.modalTitle}>Atualizar custos</Text>
+            {([
+              ['Mão de obra', laborCostInput, setLaborCostInput],
+              ['Peças', partsCostInput, setPartsCostInput],
+              ['Total', totalCostInput, setTotalCostInput],
+            ] as const).map(([label, value, setter]) => (
+              <View key={label}>
+                <Text style={s.modalLabel}>{label}</Text>
+                <TextInput style={s.modalInput} value={value} onChangeText={setter} keyboardType="decimal-pad" />
+              </View>
+            ))}
+            <TouchableOpacity style={s.modalSave} onPress={saveCosts}>
+              <Text style={s.modalSaveText}>Salvar custos</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={s.modalCancel} onPress={() => setCostModalVisible(false)}>
+              <Text style={s.modalCancelText}>Cancelar</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
       </Modal>
     </View>
   );
@@ -310,9 +460,15 @@ function OSCard({ order, onPress }: OSCardProps) {
   );
 }
 
-interface OrderDetailProps { order: ServiceOrder; onClose: () => void; onAdvance: () => void; }
+interface OrderDetailProps {
+  order: ServiceOrder;
+  onClose: () => void;
+  onAdvance: () => void;
+  onAddMaterial: () => void;
+  onEditCosts: () => void;
+}
 
-function OrderDetail({ order, onClose, onAdvance }: OrderDetailProps) {
+function OrderDetail({ order, onClose, onAdvance, onAddMaterial, onEditCosts }: OrderDetailProps) {
   const sc = STATUS_CONFIG[order.status];
   const currentIdx = STATUS_FLOW.indexOf(order.status);
   const canAdvance = order.status !== 'CONCLUIDO';
@@ -373,6 +529,9 @@ function OrderDetail({ order, onClose, onAdvance }: OrderDetailProps) {
         ))}
 
         <Text style={s.sectionLabel}>Materiais</Text>
+        <TouchableOpacity style={s.inlineAction} onPress={onAddMaterial}>
+          <Text style={s.inlineActionText}>+ Adicionar material</Text>
+        </TouchableOpacity>
         {order.materials.length > 0 ? (
           <View style={s.detailCard}>
             {order.materials.map((m, i) => (
@@ -384,6 +543,9 @@ function OrderDetail({ order, onClose, onAdvance }: OrderDetailProps) {
         )}
 
         <Text style={s.sectionLabel}>Custos</Text>
+        <TouchableOpacity style={s.inlineAction} onPress={onEditCosts}>
+          <Text style={s.inlineActionText}>Editar custos</Text>
+        </TouchableOpacity>
         <View style={s.costsRow}>
           <View style={s.costCard}>
             <Text style={s.costLabel}>Mão de obra</Text>
@@ -509,4 +671,19 @@ const s = StyleSheet.create({
   advanceBtnDone:   { backgroundColor: C.surf },
   advanceBtnText:   { fontSize: 14, fontWeight: '600', color: '#FFFFFF' },
   advanceBtnTextDone: { color: C.faint },
+  inlineAction:     { marginHorizontal: 16, marginBottom: 8, borderWidth: 0.5, borderColor: C.blue, borderRadius: 8, paddingVertical: 8, alignItems: 'center' },
+  inlineActionText: { color: C.blue, fontSize: 12, fontWeight: '600' },
+  modalOverlay:     { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 20 },
+  formModal:        { backgroundColor: '#FFFFFF', borderRadius: 12, padding: 16, maxHeight: '80%' },
+  modalTitle:       { fontSize: 18, fontWeight: '700', color: C.text, marginBottom: 12 },
+  modalLabel:       { fontSize: 12, color: C.muted, marginTop: 10, marginBottom: 6 },
+  modalInput:       { borderWidth: 0.5, borderColor: C.borderMed, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10, color: C.text },
+  modalSave:        { marginTop: 14, backgroundColor: C.blue, borderRadius: 8, paddingVertical: 12, alignItems: 'center' },
+  modalSaveText:    { color: '#FFFFFF', fontWeight: '700' },
+  modalCancel:      { paddingVertical: 10, alignItems: 'center' },
+  modalCancelText:  { color: C.muted, fontWeight: '600' },
+  inventoryChoice:  { borderWidth: 0.5, borderColor: C.border, borderRadius: 8, padding: 10, marginBottom: 6 },
+  inventoryChoiceActive: { borderColor: C.blue, backgroundColor: C.blueLight },
+  inventoryName:    { color: C.text, fontWeight: '600', fontSize: 13 },
+  inventoryMeta:    { color: C.muted, fontSize: 11, marginTop: 2 },
 });

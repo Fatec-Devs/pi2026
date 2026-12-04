@@ -35,6 +35,13 @@ export default function AdminIndex() {
       route: '/admin/finance',
     },
     {
+      id: 'inventory',
+      title: 'Estoque',
+      description: 'Gerenciar produtos e ajustar quantidades',
+      icon: '📦',
+      route: '/admin/inventory',
+    },
+    {
       id: 'time-management',
       title: 'Gestão de tempo',
       description: 'Agendar horas por serviço e visualizar calendário',

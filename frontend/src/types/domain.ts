@@ -103,6 +103,19 @@ export interface FinancialSummary {
   balance: number;
 }
 
+export interface InventoryItem {
+  id: string;
+  name: string;
+  sku: string;
+  unit: string;
+  quantity: number;
+  minStock: number;
+  unitCost: number;
+  active: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface AuthResponse {
   accessToken: string;
   user: User;
