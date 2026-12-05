@@ -13,9 +13,14 @@ function getExpoHostUrl(): string | undefined {
 }
 
 function getApiBaseUrl(): string {
+  // 1️⃣ Prioridade: Descobrir automaticamente via Expo (Expo Go, emulador, etc)
   const expoHostUrl = getExpoHostUrl();
-  const configuredApiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
+  if (expoHostUrl) {
+    return expoHostUrl;
+  }
 
+  // 2️⃣ Fallback: Variável de ambiente (opcional, para builds/APK)
+  const configuredApiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
   if (
     configuredApiUrl &&
     configuredApiUrl.startsWith('http') &&
@@ -25,20 +30,7 @@ function getApiBaseUrl(): string {
     return configuredApiUrl;
   }
 
-  if (expoHostUrl) {
-    return expoHostUrl;
-  }
-
-  // Fallback manual somente para builds e ambientes sem hostUri do Expo.
-  if (
-    configuredApiUrl &&
-    configuredApiUrl !== '/api' &&
-    !configuredApiUrl.includes('{ip}') &&
-    !configuredApiUrl.includes('{port}')
-  ) {
-    return configuredApiUrl;
-  }
-
+  // 3️⃣ Fallback final: URLs padrão por plataforma
   return Platform.OS === 'android'
     ? 'http://10.0.2.2:3333/api'
     : 'http://localhost:3333/api';
