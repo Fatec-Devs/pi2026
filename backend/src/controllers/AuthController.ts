@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { AuthService } from '../services/AuthService';
+import { auditRequest } from '../services/AuditLogService';
 
 export class AuthController {
   private authService: AuthService;
@@ -22,7 +23,7 @@ export class AuthController {
       });
     }
 
-    const result = await this.authService.login(email, password);
+    const result = await this.authService.login(email, password, req.ip);
 
     return res.status(200).json(result);
   };
@@ -31,13 +32,19 @@ export class AuthController {
    * POST /auth/register-client
    */
   registerClient = async (req: Request, res: Response) => {
-    const { name, email, password, phone, document, address } = req.body;
+    const { name, email, password, phone, document, address, consentAccepted } = req.body;
 
     // Validação básica
     if (!name || !email || !password) {
       return res.status(400).json({
         code: 'MISSING_FIELDS',
         message: 'Nome, email e senha são obrigatórios',
+      });
+    }
+    if (typeof consentAccepted !== 'boolean') {
+      return res.status(400).json({
+        code: 'CONSENT_REQUIRED',
+        message: 'A confirmação de leitura e aceite da política é obrigatória',
       });
     }
 
@@ -48,6 +55,7 @@ export class AuthController {
       phone,
       document,
       address,
+      consentAccepted,
     });
 
     return res.status(201).json(result);
@@ -68,6 +76,7 @@ export class AuthController {
 
     const user = await this.authService.getMe(userId);
 
+    await auditRequest(req, 'auth.profile.read', 'User', userId);
     return res.status(200).json(user);
   };
 }

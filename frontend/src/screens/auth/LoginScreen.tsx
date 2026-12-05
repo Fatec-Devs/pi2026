@@ -96,10 +96,6 @@ export default function LoginScreen() {
             </TouchableOpacity>
           </View>
 
-          <Text style={styles.credentialsText}>
-            Dados de teste:{'\n'}
-            admin@pi-app-2026.com / senha123
-          </Text>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -184,11 +180,5 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 16,
     fontWeight: '600',
-  },
-  credentialsText: {
-    fontSize: 12,
-    color: '#999',
-    textAlign: 'center',
-    lineHeight: 18,
   },
 });

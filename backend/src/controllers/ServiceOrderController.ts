@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { ServiceOrderService } from '../services/ServiceOrderService';
+import { auditRequest } from '../services/AuditLogService';
 
 export class ServiceOrderController {
   private serviceOrderService: ServiceOrderService;
@@ -20,6 +21,7 @@ export class ServiceOrderController {
       userId
     );
 
+    await auditRequest(req, 'service-order.read.list', 'ServiceOrder');
     return res.status(200).json({
       serviceOrders,
       total: serviceOrders.length,
@@ -40,6 +42,7 @@ export class ServiceOrderController {
       userId
     );
 
+    await auditRequest(req, 'service-order.read', 'ServiceOrder', id);
     return res.status(200).json(serviceOrder);
   };
 
@@ -57,6 +60,7 @@ export class ServiceOrderController {
       userId
     );
 
+    await auditRequest(req, 'service-order.read.history', 'ServiceOrder', clientId);
     return res.status(200).json({
       serviceOrders,
       total: serviceOrders.length,
@@ -90,6 +94,7 @@ export class ServiceOrderController {
       userId!
     );
 
+    await auditRequest(req, 'service-order.create', 'ServiceOrder', serviceOrder._id.toString());
     return res.status(201).json({
       serviceOrder,
       message: 'Ordem de serviço criada com sucesso',
@@ -126,6 +131,7 @@ export class ServiceOrderController {
       userRole!
     );
 
+    await auditRequest(req, 'service-order.status.update', 'ServiceOrder', id);
     return res.status(200).json(serviceOrder);
   };
 
@@ -151,6 +157,7 @@ export class ServiceOrderController {
       userRole!
     );
 
+    await auditRequest(req, 'service-order.materials.update', 'ServiceOrder', id);
     return res.status(200).json(serviceOrder);
   };
 
@@ -182,6 +189,7 @@ export class ServiceOrderController {
       userRole!
     );
 
+    await auditRequest(req, 'service-order.costs.update', 'ServiceOrder', id);
     return res.status(200).json(serviceOrder);
   };
 
@@ -217,6 +225,7 @@ export class ServiceOrderController {
       userRole!
     );
 
+    await auditRequest(req, 'service-order.time.update', 'ServiceOrder', id);
     return res.status(200).json(serviceOrder);
   };
 
@@ -243,6 +252,7 @@ export class ServiceOrderController {
       req.user?.role
     );
 
+    await auditRequest(req, 'service-order.schedule.update', 'ServiceOrder', id);
     return res.status(200).json(serviceOrder);
   };
 }

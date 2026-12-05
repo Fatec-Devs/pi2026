@@ -243,9 +243,11 @@ export interface CreateServiceOrderDTO {
 - DTOs para entrada e saída
 - Nunca acessar Mongo direto no Controller
 - Hash de senha com `bcrypt` usando `BCRYPT_SALT_ROUNDS` (default recomendado: 12; usar 10 no MVP apenas se houver limitação de desempenho)
-- Definir `BCRYPT_SALT_ROUNDS` em `.env` e mapear no `config/auth.ts`
+- Definir `BCRYPT_SALT_ROUNDS` em `backend/.env` (default 12)
 - Aplicar hash no **Auth Service** (não em controller/repository)
 - Nunca armazenar senha em texto puro
+- Segredos JWT e chave AES-256-GCM são obrigatórios no ambiente; o backend não cria credenciais padrão
+- CORS usa lista explícita (`CORS_ORIGINS`), e o servidor escuta em `127.0.0.1` por padrão
 - Evitar `saltRounds` acima de 12 sem teste de carga
 - Erros padronizados (`code`, `message`, `details`)
 - Nomes consistentes:
@@ -279,5 +281,15 @@ export interface CreateServiceOrderDTO {
   - `inventoryitems`
   - `financialentries`
 - O backend já possui o arquivo de exemplo em `backend/.env.example` com a URI pronta para substituir pelos dados do cluster.
+
+## 15) Privacidade, LGPD e auditoria
+
+- Consulte `docs/privacy-policy.md` e `docs/lgpd-data-inventory.md` para a política e o inventário/checklist.
+- `GET /api/privacy/policy` publica a política; o cadastro de cliente exige aceite explícito.
+- Titulares podem exportar dados, revogar consentimento e abrir solicitações de acesso, correção ou exclusão pela API autenticada `/api/privacy`.
+- Auditoria append-only inclui acessos/alterações operacionais e tentativas de login; apenas `ADMIN` pode consultar os registros.
+- Configure as variáveis de `backend/.env.example`. Em bases existentes, faça backup e execute `npm run migrate:encrypt-pii` no diretório `backend/` antes de iniciar a nova versão.
+- O bootstrap administrativo é opcional e cria a conta somente se ela ainda não existir; informe credenciais fortes por `BOOTSTRAP_ADMIN_EMAIL` e `BOOTSTRAP_ADMIN_PASSWORD` uma única vez.
+- A solicitação de exclusão é registrada para análise; retenção e execução da exclusão ainda exigem tratamento manual conforme as obrigações do controlador.
 
 ---

@@ -1,6 +1,7 @@
 import { Types } from 'mongoose';
 import { ClientModel, ClientDocument } from '../../database/models/Client.model';
 import { AppError } from '../../config/AppError';
+import { hashDocument } from '../../utils/fieldEncryption';
 
 function toPublicClient(client: ClientDocument) {
   const doc = client.toObject();
@@ -75,6 +76,9 @@ export async function create(data: {
   const payload: Record<string, unknown> = {
     name: data.name?.trim() || undefined,
     document: maskCpf(data.document?.trim()),
+    ...(hashDocument(data.document?.trim()) && {
+      documentHash: hashDocument(data.document?.trim()),
+    }),
     phone: maskPhone(data.phone?.trim()),
     address: data.address?.trim() || undefined,
     notes: data.notes?.trim() || undefined,
@@ -103,7 +107,12 @@ export async function update(
     id,
     {
       ...(data.name !== undefined && { name: data.name.trim() || undefined }),
-      ...(data.document !== undefined && { document: maskCpf(data.document.trim()) }),
+      ...(data.document !== undefined && {
+        document: maskCpf(data.document.trim()),
+        ...(hashDocument(data.document.trim())
+          ? { documentHash: hashDocument(data.document.trim()) }
+          : { $unset: { documentHash: 1 } }),
+      }),
       ...(data.phone !== undefined && { phone: maskPhone(data.phone.trim()) }),
       ...(data.address !== undefined && { address: data.address.trim() || undefined }),
       ...(data.notes !== undefined && { notes: data.notes.trim() || undefined }),
